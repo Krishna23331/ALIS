@@ -1,4 +1,4 @@
-use deb_reader::archive::check_ar_magic;
+use deb_reader::archive::read_ar_members;
 
 fn main() {
 
@@ -14,10 +14,23 @@ fn main() {
 
     println!("ALIS - DEB Package Inspector");
 
-    match check_ar_magic(&package_path) {
+    match read_ar_members(&package_path) {
 
-        Ok(()) => {
-            println!("[PASS] Valid AR archive signature");
+        Ok(members) => {
+
+            println!("[PASS] AR archive structure parsed");
+
+            println!("\n=== AR MEMBERS ===");
+
+            for (index, member) in members.iter().enumerate() {
+
+                println!(
+                    "{}. {} ({} bytes)",
+                    index + 1,
+                    member.name,
+                    member.size
+                );
+            }
         }
 
         Err(error) => {
