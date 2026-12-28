@@ -4,11 +4,3 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-
-[package]
-name = "alien-cli"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-deb-reader = { path = "../deb-reader" }
