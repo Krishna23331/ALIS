@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::io::{self, BufReader, Read, Seek, SeekFrom , Write};
 
 const AR_MAGIC: &[u8; 8] = b"!<arch>\n";
 const AR_HEADER_SIZE: u64 = 60;
@@ -9,6 +9,7 @@ const AR_HEADER_SIZE: u64 = 60;
 pub struct ArMember {
     pub name: String,
     pub size: u64,
+    pub data_offset : u64,
 }
 
 // Read and parse all AR members.
@@ -131,6 +132,7 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
         members.push(ArMember {
             name,
             size,
+            data_offset : data_start,
         });
 
         // STEP 7: Skip member data.
@@ -138,4 +140,54 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
     }
 
     Ok(members)
+}
+
+pub fn copy_member_to<W : Write>(
+    archive_path : &str,
+    member : &ArMember,
+    output : &mut W,
+)-> io::Result<u64>{
+    //open the original DEB file.
+    let mut archive = File::open(archive_path)?;
+
+    //Get the original archive size.
+    let archive_size = archive.metadata()?.len();
+
+    // Calculate the end of the member.
+    let member_end = member
+        .data_offset
+        .checked_add(member.size)
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData, "Member Size Overflow",
+            )
+        })?;
+
+    //make sure the member is inside the archive.
+    if member_end > archive_size {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Member Extends Beyoud Archive",
+        ));
+
+    }
+
+    //Move to the members data position.
+    archive.seek(SeekFrom::Start(member.data_offset))?;
+
+    //Limit reading to this member's size.
+    let mut limited_reader = archive.take(member.size);
+
+    // Copy the member data to the output.
+    let copied = io::copy(&mut limited_reader , output)?;
+
+    //Verify the expected number of bytes was copied.
+    if copied != member.size {
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "Incomplete member data",
+        ));
+    } 
+
+    Ok(copied)
 }
