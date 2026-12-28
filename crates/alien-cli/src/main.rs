@@ -1,10 +1,8 @@
-use deb_reader::archive::{
-    copy_member_to,
-    read_ar_members,
-};
+use deb_reader::archive::read_ar_members;
+use deb_reader::compression::decompress_control_member_to;
 
-use std::error::Error;
 use std::fs::{self, File};
+use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
 
@@ -20,59 +18,65 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     println!("ALIS - DEB Package Inspector");
 
-    let members = match read_ar_members(&package_path) {
-
-        Ok(members) => members,
-
-        Err(error) => {
-            eprintln!("[FAIL] {}", error);
-            return Ok(());
-        }
-    };
+    // Read the AR archive.
+    let members = read_ar_members(&package_path)?;
 
     println!("\n=== AR MEMBERS ===");
 
-    for (index, member) in members.iter().enumerate() {
-
-        println!(
-            "{}. {} ({} bytes)",
-            index + 1,
-            member.name,
-            member.size
-        );
+    for member in &members {
+        println!("{} ({} bytes)", member.name, member.size);
     }
 
-    // Find the control archive.
+    // Find control.tar.
     let control_member = members.iter().find(|member| {
         member.name == "control.tar"
             || member.name.starts_with("control.tar.")
     });
 
-    match control_member {
+    let control_member = match control_member {
 
-        Some(member) => {
-
-            fs::create_dir_all("alis-work")?;
-
-            let mut output = File::create(
-                "alis-work/control.archive"
-            )?;
-
-            let copied = copy_member_to(
-                &package_path,
-                member,
-                &mut output,
-            )?;
-
-            println!("\n=== CONTROL ARCHIVE EXTRACTION ===");
-
-            println!("[PASS] Member: {}", member.name);
-            println!("[PASS] Bytes copied: {}", copied);
-            println!("[PASS] Output: alis-work/control.archive");
-        }
+        Some(member) => member,
 
         None => {
-            println!("[WARN] Control archive not found.");
+            eprintln!("Control archive not found.");
+            return Ok(());
+        }
+    };
+
+    println!("\n=== COMPRESSION ===");
+
+    println!("Member: {}", control_member.name);
+
+    // Prepare output directory.
+    fs::create_dir_all("alis-work")?;
+
+    let output_path = "alis-work/control.tar";
+
+    let mut output = File::create(output_path)?;
+
+    // Decompress the selected archive.
+    let result = decompress_control_member_to(
+        &package_path,
+        control_member,
+        &mut output,
+    );
+
+    drop(output);
+
+    match result {
+
+        Ok(size) => {
+
+            println!("[PASS] Decompression successful");
+            println!("Decompressed size: {} bytes", size);
+            println!("Output: {}", output_path);
+        }
+
+        Err(error) => {
+
+            let _ = fs::remove_file(output_path);
+
+            eprintln!("[FAIL] {}", error);
         }
     }
 
