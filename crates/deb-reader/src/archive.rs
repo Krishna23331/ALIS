@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, BufReader, Read, Seek, SeekFrom , Write};
+use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
 
 const AR_MAGIC: &[u8; 8] = b"!<arch>\n";
 const AR_HEADER_SIZE: u64 = 60;
@@ -9,12 +9,11 @@ const AR_HEADER_SIZE: u64 = 60;
 pub struct ArMember {
     pub name: String,
     pub size: u64,
-    pub data_offset : u64,
+    pub data_offset: u64,
 }
 
 // Read and parse all AR members.
 pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
-
     // Open the package.
     let file = File::open(path)?;
 
@@ -39,7 +38,6 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
 
     // STEP 2: Read member headers.
     loop {
-
         let header_start = reader.stream_position()?;
 
         // Reached the end of the archive.
@@ -69,12 +67,7 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
 
         // STEP 4: Extract member name.
         let raw_name = std::str::from_utf8(&header[0..16])
-            .map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Invalid AR member name",
-                )
-            })?
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid AR member name"))?
             .trim();
 
         // Preserve special AR member names.
@@ -92,19 +85,11 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
 
         // STEP 5: Extract member size.
         let size_text = std::str::from_utf8(&header[48..58])
-            .map_err(|_| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Invalid AR member size",
-                )
-            })?
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid AR member size"))?
             .trim();
 
         let size = size_text.parse::<u64>().map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Unable to parse AR member size",
-            )
+            io::Error::new(io::ErrorKind::InvalidData, "Unable to parse AR member size")
         })?;
 
         // STEP 6: Calculate next member position.
@@ -113,12 +98,7 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
         let next_member = data_start
             .checked_add(size)
             .and_then(|position| position.checked_add(size % 2))
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "AR member size overflow",
-                )
-            })?;
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "AR member size overflow"))?;
 
         // Ensure the member fits inside the package.
         if next_member > file_len {
@@ -132,7 +112,7 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
         members.push(ArMember {
             name,
             size,
-            data_offset : data_start,
+            data_offset: data_start,
         });
 
         // STEP 7: Skip member data.
@@ -142,11 +122,11 @@ pub fn read_ar_members(path: &str) -> io::Result<Vec<ArMember>> {
     Ok(members)
 }
 
-pub fn copy_member_to<W : Write>(
-    archive_path : &str,
-    member : &ArMember,
-    output : &mut W,
-)-> io::Result<u64>{
+pub fn copy_member_to<W: Write>(
+    archive_path: &str,
+    member: &ArMember,
+    output: &mut W,
+) -> io::Result<u64> {
     //open the original DEB file.
     let mut archive = File::open(archive_path)?;
 
@@ -157,11 +137,7 @@ pub fn copy_member_to<W : Write>(
     let member_end = member
         .data_offset
         .checked_add(member.size)
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidData, "Member Size Overflow",
-            )
-        })?;
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Member Size Overflow"))?;
 
     //make sure the member is inside the archive.
     if member_end > archive_size {
@@ -169,7 +145,6 @@ pub fn copy_member_to<W : Write>(
             io::ErrorKind::InvalidData,
             "Member Extends Beyoud Archive",
         ));
-
     }
 
     //Move to the members data position.
@@ -179,7 +154,7 @@ pub fn copy_member_to<W : Write>(
     let mut limited_reader = archive.take(member.size);
 
     // Copy the member data to the output.
-    let copied = io::copy(&mut limited_reader , output)?;
+    let copied = io::copy(&mut limited_reader, output)?;
 
     //Verify the expected number of bytes was copied.
     if copied != member.size {
@@ -187,7 +162,7 @@ pub fn copy_member_to<W : Write>(
             io::ErrorKind::UnexpectedEof,
             "Incomplete member data",
         ));
-    } 
+    }
 
     Ok(copied)
 }
